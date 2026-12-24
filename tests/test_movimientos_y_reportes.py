@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Genaro Aurelio Antonio Pacheco (Gaap72)
+# SPDX-License-Identifier: MIT
+# https://github.com/Gaap72/inventario-api · gaap72-fp-81cac52f5e
 """Pruebas de movimientos, stock no negativo, concurrencia y exactitud de reportes."""
 
 from __future__ import annotations

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Genaro Aurelio Antonio Pacheco (Gaap72)
+// SPDX-License-Identifier: MIT
+// https://github.com/Gaap72/inventario-api · gaap72-fp-81cac52f5e
+
 (() => {
   "use strict";
 
@@ -545,3 +549,6 @@
   configurarEventos();
   cargarOpenAPI();
 })();
+
+// Crédito de autoría en la consola.
+console.info('inventario-api · © 2026 Gaap72 · https://github.com/Gaap72/inventario-api · gaap72-fp-81cac52f5e');

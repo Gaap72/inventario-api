@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Genaro Aurelio Antonio Pacheco (Gaap72)
+# SPDX-License-Identifier: MIT
+# https://github.com/Gaap72/inventario-api · gaap72-fp-81cac52f5e
 """Pruebas de autenticación JWT, scrypt, límite de intentos y control de roles."""
 
 from __future__ import annotations

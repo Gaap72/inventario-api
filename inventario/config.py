@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Genaro Aurelio Antonio Pacheco (Gaap72)
+# SPDX-License-Identifier: MIT
+# https://github.com/Gaap72/inventario-api · gaap72-fp-81cac52f5e
 """Configuración de la aplicación a partir de variables de entorno."""
 
 from __future__ import annotations

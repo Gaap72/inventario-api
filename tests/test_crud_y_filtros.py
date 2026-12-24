@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 Genaro Aurelio Antonio Pacheco (Gaap72)
+# SPDX-License-Identifier: MIT
+# https://github.com/Gaap72/inventario-api · gaap72-fp-81cac52f5e
 """Pruebas de CRUD, validaciones, paginación, filtros, ordenación y borrado lógico."""
 
 from __future__ import annotations
