@@ -1,0 +1,28 @@
+# Bases de datos SQLite locales
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Variables de entorno locales
+.env
+.env.*
+!.env.example
+
+# Cachés y compilados de Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Entornos virtuales y empaquetado
+.venv/
+venv/
+build/
+dist/
+*.egg-info/

@@ -1,0 +1,19 @@
+services:
+  inventario-api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      INVENTARIO_BD: /datos/inventario.db
+      # Obligatorio: define una clave secreta (>= 16 caracteres) en .env o en tu entorno
+      INVENTARIO_CLAVE_JWT: ${INVENTARIO_CLAVE_JWT:?Define INVENTARIO_CLAVE_JWT}
+      INVENTARIO_ORIGENES_CORS: ${INVENTARIO_ORIGENES_CORS:-http://localhost:3000}
+      # Opcional: si la base no tiene usuarios, crea el primer admin automáticamente al arrancar
+      INVENTARIO_ADMIN_USUARIO: ${INVENTARIO_ADMIN_USUARIO:-}
+      INVENTARIO_ADMIN_CONTRASENA: ${INVENTARIO_ADMIN_CONTRASENA:-}
+    volumes:
+      - inventario_datos:/datos
+    restart: unless-stopped
+
+volumes:
+  inventario_datos:

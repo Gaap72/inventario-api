@@ -1,0 +1,3765 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Inventario API — Ferretería",
+    "summary": "API REST para gestión de inventario con SQLite, JWT y control de roles.",
+    "description": "API REST profesional para gestionar el inventario de una ferretería pequeña.\n\n### Características principales\n- **Persistencia en SQLite** con `sqlite3` estándar (sin ORM), claves foráneas activas y migraciones mediante `PRAGMA user_version`.\n- **Integridad de existencias**: el stock únicamente cambia a través de `POST /movimientos` dentro de una transacción `BEGIN IMMEDIATE` y nunca puede quedar negativo.\n- **Precios exactos**: todos los importes se almacenan y calculan en **centavos enteros**.\n- **Autenticación y roles**: JWT HS256 con caducidad de 30 minutos, contraseñas con `hashlib.scrypt` y roles `admin`, `encargado` y `lectura`.\n- **Errores uniformes**: todas las respuestas de error siguen el formato `{\"error\": {\"codigo\": \"...\", \"mensaje\": \"...\"}}`.",
+    "contact": {
+      "name": "Gaap72 — Repositorio del proyecto",
+      "url": "https://github.com/Gaap72/inventario-api"
+    },
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/licenses/MIT"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/salud": {
+      "get": {
+        "tags": [
+          "Salud"
+        ],
+        "summary": "Verificar estado del servicio",
+        "description": "Comprueba que la API responde y que la base SQLite está accesible.",
+        "operationId": "obtener_salud_salud_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSalud"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/token": {
+      "post": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Obtener token JWT de acceso",
+        "description": "Autentica mediante formulario OAuth2 (`username` y `password`) y devuelve un token JWT HS256 válido por 30 minutos. Limita a 5 intentos fallidos en 15 minutos.",
+        "operationId": "iniciar_sesion_auth_token_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_iniciar_sesion_auth_token_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Credenciales inválidas o cuenta inactiva.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados intentos fallidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/yo": {
+      "get": {
+        "tags": [
+          "Autenticación"
+        ],
+        "summary": "Consultar perfil del usuario autenticado",
+        "description": "Devuelve los datos del usuario asociado al token JWT actual.",
+        "operationId": "obtener_perfil_actual_auth_yo_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/usuarios": {
+      "get": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Listar usuarios",
+        "description": "Devuelve todos los usuarios registrados sin exponer contraseñas.",
+        "operationId": "listar_usuarios_usuarios_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UsuarioSalida"
+                  },
+                  "type": "array",
+                  "title": "Response Listar Usuarios Usuarios Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requiere rol admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Crear usuario",
+        "description": "Registra un nuevo usuario con contraseña cifrada mediante scrypt.",
+        "operationId": "crear_usuario_usuarios_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsuarioCrear"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requiere rol admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El nombre de usuario ya existe.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/usuarios/{usuario_id}": {
+      "get": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Obtener usuario por ID",
+        "operationId": "obtener_usuario_usuarios__usuario_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "usuario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Usuario Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requiere rol admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Actualizar usuario",
+        "description": "Permite modificar nombre, rol, contraseña o estado activo de un usuario.",
+        "operationId": "actualizar_usuario_usuarios__usuario_id__patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "usuario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Usuario Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsuarioActualizar"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requiere rol admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "No puedes desactivar o degradar tu propia cuenta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Usuarios"
+        ],
+        "summary": "Eliminar o desactivar usuario",
+        "description": "Elimina físicamente un usuario sin movimientos registrados (204). Si tiene movimientos históricos, lo desactiva y devuelve 200.",
+        "operationId": "eliminar_usuario_usuarios__usuario_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "usuario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Usuario Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Usuario eliminado."
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requiere rol admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Usuario desactivado por tener historial.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioSalida"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "No puedes eliminar tu propia cuenta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/categorias": {
+      "get": {
+        "tags": [
+          "Categorías"
+        ],
+        "summary": "Listar categorías",
+        "operationId": "listar_categorias_categorias_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoriaSalida"
+                  },
+                  "type": "array",
+                  "title": "Response Listar Categorias Categorias Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Categorías"
+        ],
+        "summary": "Crear categoría",
+        "operationId": "crear_categoria_categorias_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoriaEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriaSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nombre de categoría duplicado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/categorias/{categoria_id}": {
+      "get": {
+        "tags": [
+          "Categorías"
+        ],
+        "summary": "Obtener categoría por ID",
+        "operationId": "obtener_categoria_categorias__categoria_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "categoria_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Categoria Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriaSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Categorías"
+        ],
+        "summary": "Actualizar categoría",
+        "operationId": "actualizar_categoria_categorias__categoria_id__put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "categoria_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Categoria Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoriaEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoriaSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Nombre de categoría duplicado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Categorías"
+        ],
+        "summary": "Eliminar categoría",
+        "description": "Elimina una categoría si no tiene productos asociados.",
+        "operationId": "eliminar_categoria_categorias__categoria_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "categoria_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Categoria Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "La categoría tiene productos asociados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/proveedores": {
+      "get": {
+        "tags": [
+          "Proveedores"
+        ],
+        "summary": "Listar proveedores",
+        "operationId": "listar_proveedores_proveedores_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProveedorSalida"
+                  },
+                  "type": "array",
+                  "title": "Response Listar Proveedores Proveedores Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Proveedores"
+        ],
+        "summary": "Crear proveedor",
+        "operationId": "crear_proveedor_proveedores_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProveedorEntrada"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProveedorSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nombre de proveedor duplicado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/proveedores/{proveedor_id}": {
+      "get": {
+        "tags": [
+          "Proveedores"
+        ],
+        "summary": "Obtener proveedor por ID",
+        "operationId": "obtener_proveedor_proveedores__proveedor_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proveedor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Proveedor Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProveedorSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Proveedores"
+        ],
+        "summary": "Actualizar proveedor",
+        "operationId": "actualizar_proveedor_proveedores__proveedor_id__put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proveedor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Proveedor Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProveedorEntrada"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProveedorSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Nombre de proveedor duplicado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Proveedores"
+        ],
+        "summary": "Eliminar proveedor",
+        "description": "Elimina un proveedor si no tiene productos asociados.",
+        "operationId": "eliminar_proveedor_proveedores__proveedor_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "proveedor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Proveedor Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "El proveedor tiene productos asociados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/productos": {
+      "get": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Listar y buscar productos",
+        "description": "Devuelve productos paginados con búsqueda por texto (SKU, nombre o descripción), filtros por categoría, proveedor, estado y bajo mínimo (`stock < stock_minimo`), y ordenación configurable.",
+        "operationId": "listar_productos_productos_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Cantidad máxima de productos por página (1 a 100).",
+              "default": 20,
+              "title": "Limite"
+            },
+            "description": "Cantidad máxima de productos por página (1 a 100)."
+          },
+          {
+            "name": "desplazamiento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "description": "Número de registros a omitir para paginación.",
+              "default": 0,
+              "title": "Desplazamiento"
+            },
+            "description": "Número de registros a omitir para paginación."
+          },
+          {
+            "name": "buscar",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Texto a buscar en SKU, nombre o descripción.",
+              "title": "Buscar"
+            },
+            "description": "Texto a buscar en SKU, nombre o descripción."
+          },
+          {
+            "name": "categoria_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtra por identificador de categoría.",
+              "title": "Categoria Id"
+            },
+            "description": "Filtra por identificador de categoría."
+          },
+          {
+            "name": "proveedor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtra por identificador de proveedor.",
+              "title": "Proveedor Id"
+            },
+            "description": "Filtra por identificador de proveedor."
+          },
+          {
+            "name": "bajo_minimo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Si es true, devuelve solo productos con stock < stock_minimo.",
+              "title": "Bajo Minimo"
+            },
+            "description": "Si es true, devuelve solo productos con stock < stock_minimo."
+          },
+          {
+            "name": "activo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtra por estado activo (true por defecto). Usa incluir_inactivos=true para ver todos.",
+              "default": true,
+              "title": "Activo"
+            },
+            "description": "Filtra por estado activo (true por defecto). Usa incluir_inactivos=true para ver todos."
+          },
+          {
+            "name": "incluir_inactivos",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Si es true, incluye productos activos e inactivos ignorando el filtro activo.",
+              "default": false,
+              "title": "Incluir Inactivos"
+            },
+            "description": "Si es true, incluye productos activos e inactivos ignorando el filtro activo."
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "nombre",
+                "-nombre",
+                "precio",
+                "-precio",
+                "stock",
+                "-stock",
+                "sku",
+                "-sku",
+                "id",
+                "-id"
+              ],
+              "type": "string",
+              "description": "Campo de ordenación (prefijo '-' para descendente).",
+              "default": "nombre",
+              "title": "Orden"
+            },
+            "description": "Campo de ordenación (prefijo '-' para descendente)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaProductos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Crear producto",
+        "description": "Da de alta un producto con stock inicial en 0. Para cargar existencias iniciales, registra un movimiento de tipo 'entrada'.",
+        "operationId": "crear_producto_productos_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductoCrear"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Categoría o proveedor no encontrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SKU duplicado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/productos/{producto_id}": {
+      "get": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Obtener producto por ID",
+        "operationId": "obtener_producto_productos__producto_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Producto Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Actualizar producto parcialmente",
+        "description": "Modifica los metadatos del producto. El campo `stock` no se acepta aquí: las existencias solo cambian mediante POST /movimientos.",
+        "operationId": "actualizar_producto_productos__producto_id__patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Producto Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProductoActualizar"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductoSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "SKU duplicado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Productos"
+        ],
+        "summary": "Eliminar o desactivar producto",
+        "description": "Si el producto no tiene movimientos registrados, se elimina definitivamente (204). Si tiene movimientos en el historial, se desactiva (`activo=false`) y se devuelve 200 sin borrar el historial.",
+        "operationId": "eliminar_producto_productos__producto_id__delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "exclusiveMinimum": 0,
+              "title": "Producto Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Producto eliminado definitivamente."
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Producto desactivado porque posee movimientos registrados.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaBorradoProducto"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/movimientos": {
+      "post": {
+        "tags": [
+          "Movimientos"
+        ],
+        "summary": "Registrar movimiento de inventario",
+        "description": "Única vía para modificar el stock de un producto. Se ejecuta en una transacción `BEGIN IMMEDIATE` y rechaza con 409 cualquier operación que deje el stock negativo.",
+        "operationId": "crear_movimiento_movimientos_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovimientoCrear"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovimientoSalida"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Producto no encontrado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stock insuficiente o producto desactivado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos de movimiento inválidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Movimientos"
+        ],
+        "summary": "Listar movimientos de inventario",
+        "description": "Permite filtrar el historial por producto, tipo de movimiento y rango de fechas UTC.",
+        "operationId": "listar_movimientos_movimientos_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "producto_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtra por ID de producto.",
+              "title": "Producto Id"
+            },
+            "description": "Filtra por ID de producto."
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "entrada",
+                    "salida",
+                    "ajuste"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filtra por tipo: entrada, salida o ajuste.",
+              "title": "Tipo"
+            },
+            "description": "Filtra por tipo: entrada, salida o ajuste."
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Fecha/hora inicial UTC inclusive (YYYY-MM-DD o ISO-8601).",
+              "title": "Desde"
+            },
+            "description": "Fecha/hora inicial UTC inclusive (YYYY-MM-DD o ISO-8601)."
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Fecha/hora final UTC inclusive (YYYY-MM-DD o ISO-8601).",
+              "title": "Hasta"
+            },
+            "description": "Fecha/hora final UTC inclusive (YYYY-MM-DD o ISO-8601)."
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Máximo de registros por página.",
+              "default": 50,
+              "title": "Limite"
+            },
+            "description": "Máximo de registros por página."
+          },
+          {
+            "name": "desplazamiento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "description": "Registros a omitir.",
+              "default": 0,
+              "title": "Desplazamiento"
+            },
+            "description": "Registros a omitir."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaMovimientos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Rango o formato de fechas inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reportes/valor-inventario": {
+      "get": {
+        "tags": [
+          "Reportes"
+        ],
+        "summary": "Calcular valor del inventario",
+        "description": "Suma el valor exacto en centavos enteros (`stock * precio_centavos`) de todos los productos activos, tanto a nivel global como desglosado por categoría.",
+        "operationId": "reporte_valor_inventario_reportes_valor_inventario_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReporteValorInventario"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/reportes/bajo-minimo": {
+      "get": {
+        "tags": [
+          "Reportes"
+        ],
+        "summary": "Listar productos por debajo del stock mínimo",
+        "description": "Devuelve los productos activos cuyo `stock` es estrictamente menor que `stock_minimo`, ordenados por mayor faltante.",
+        "operationId": "reporte_bajo_minimo_reportes_bajo_minimo_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReporteBajoMinimo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permisos insuficientes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_iniciar_sesion_auth_token_post": {
+        "properties": {
+          "grant_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^password$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Type"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": ""
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "format": "password",
+            "title": "Client Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "Body_iniciar_sesion_auth_token_post"
+      },
+      "CategoriaEntrada": {
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Nombre",
+            "description": "Nombre único de la categoría.",
+            "examples": [
+              "Herramientas manuales"
+            ]
+          },
+          "descripcion": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Descripcion",
+            "description": "Descripción breve de los artículos agrupados.",
+            "default": "",
+            "examples": [
+              "Martillos, desarmadores, llaves y pinzas de uso general."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre"
+        ],
+        "title": "CategoriaEntrada",
+        "description": "Datos para crear o actualizar una categoría."
+      },
+      "CategoriaSalida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Identificador de la categoría.",
+            "examples": [
+              1
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre",
+            "description": "Nombre de la categoría.",
+            "examples": [
+              "Plomería"
+            ]
+          },
+          "descripcion": {
+            "type": "string",
+            "title": "Descripcion",
+            "description": "Descripción de la categoría.",
+            "examples": [
+              "Tubería, conexiones, llaves y selladores hidráulicos."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nombre",
+          "descripcion"
+        ],
+        "title": "CategoriaSalida",
+        "description": "Categoría registrada en el catálogo."
+      },
+      "DetalleError": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo",
+            "description": "Código identificador del error en mayúsculas.",
+            "examples": [
+              "NO_ENCONTRADO"
+            ]
+          },
+          "mensaje": {
+            "type": "string",
+            "title": "Mensaje",
+            "description": "Descripción clara del error en español.",
+            "examples": [
+              "El producto solicitado no existe."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensaje"
+        ],
+        "title": "DetalleError",
+        "description": "Información estructurada del error."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ListaMovimientos": {
+        "properties": {
+          "elementos": {
+            "items": {
+              "$ref": "#/components/schemas/MovimientoSalida"
+            },
+            "type": "array",
+            "title": "Elementos"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Total de movimientos que coinciden.",
+            "examples": [
+              85
+            ]
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite",
+            "description": "Cantidad máxima devuelta.",
+            "examples": [
+              50
+            ]
+          },
+          "desplazamiento": {
+            "type": "integer",
+            "title": "Desplazamiento",
+            "description": "Cantidad omitida.",
+            "examples": [
+              0
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "elementos",
+          "total",
+          "limite",
+          "desplazamiento"
+        ],
+        "title": "ListaMovimientos",
+        "description": "Respuesta paginada de movimientos de inventario."
+      },
+      "ListaProductos": {
+        "properties": {
+          "elementos": {
+            "items": {
+              "$ref": "#/components/schemas/ProductoSalida"
+            },
+            "type": "array",
+            "title": "Elementos"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Total de productos que coinciden con los filtros.",
+            "examples": [
+              40
+            ]
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite",
+            "description": "Cantidad máxima devuelta por página.",
+            "examples": [
+              20
+            ]
+          },
+          "desplazamiento": {
+            "type": "integer",
+            "title": "Desplazamiento",
+            "description": "Cantidad de registros omitidos.",
+            "examples": [
+              0
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "elementos",
+          "total",
+          "limite",
+          "desplazamiento"
+        ],
+        "title": "ListaProductos",
+        "description": "Respuesta paginada de productos."
+      },
+      "MovimientoCrear": {
+        "properties": {
+          "producto_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Producto Id",
+            "description": "ID del producto afectado.",
+            "examples": [
+              1
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "entrada",
+              "salida",
+              "ajuste"
+            ],
+            "title": "Tipo",
+            "description": "Tipo de movimiento: 'entrada' suma cantidad (>0), 'salida' resta cantidad (>0) y 'ajuste' aplica una diferencia positiva o negativa (!=0).",
+            "examples": [
+              "entrada"
+            ]
+          },
+          "cantidad": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Cantidad",
+            "description": "Unidades del movimiento. Para entrada/salida debe ser > 0; para ajuste != 0.",
+            "examples": [
+              15
+            ]
+          },
+          "motivo": {
+            "type": "string",
+            "maxLength": 250,
+            "minLength": 3,
+            "title": "Motivo",
+            "description": "Motivo o referencia operativa (factura, venta, conteo físico).",
+            "examples": [
+              "Compra a proveedor - factura F-2026-084"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "producto_id",
+          "tipo",
+          "cantidad",
+          "motivo"
+        ],
+        "title": "MovimientoCrear",
+        "description": "Solicitud para registrar un movimiento que modifica el stock atómicamente."
+      },
+      "MovimientoSalida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "ID del movimiento.",
+            "examples": [
+              101
+            ]
+          },
+          "producto_id": {
+            "type": "integer",
+            "title": "Producto Id",
+            "description": "ID del producto.",
+            "examples": [
+              1
+            ]
+          },
+          "producto_sku": {
+            "type": "string",
+            "title": "Producto Sku",
+            "description": "SKU del producto.",
+            "examples": [
+              "HER-MAR-016"
+            ]
+          },
+          "producto_nombre": {
+            "type": "string",
+            "title": "Producto Nombre",
+            "description": "Nombre del producto.",
+            "examples": [
+              "Martillo de uña curva 16 oz mango fibra"
+            ]
+          },
+          "usuario_id": {
+            "type": "integer",
+            "title": "Usuario Id",
+            "description": "ID del usuario que registró el movimiento.",
+            "examples": [
+              2
+            ]
+          },
+          "usuario_nombre": {
+            "type": "string",
+            "title": "Usuario Nombre",
+            "description": "Nombre de usuario.",
+            "examples": [
+              "encargado"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "entrada",
+              "salida",
+              "ajuste"
+            ],
+            "title": "Tipo",
+            "description": "Tipo de movimiento.",
+            "examples": [
+              "entrada"
+            ]
+          },
+          "cantidad": {
+            "type": "integer",
+            "title": "Cantidad",
+            "description": "Cantidad aplicada.",
+            "examples": [
+              15
+            ]
+          },
+          "stock_anterior": {
+            "type": "integer",
+            "title": "Stock Anterior",
+            "description": "Existencia antes del movimiento.",
+            "examples": [
+              5
+            ]
+          },
+          "stock_posterior": {
+            "type": "integer",
+            "title": "Stock Posterior",
+            "description": "Existencia después del movimiento.",
+            "examples": [
+              20
+            ]
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo",
+            "description": "Motivo del movimiento."
+          },
+          "fecha_utc": {
+            "type": "string",
+            "title": "Fecha Utc",
+            "description": "Fecha y hora UTC (ISO-8601).",
+            "examples": [
+              "2026-03-10T15:30:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "producto_id",
+          "producto_sku",
+          "producto_nombre",
+          "usuario_id",
+          "usuario_nombre",
+          "tipo",
+          "cantidad",
+          "stock_anterior",
+          "stock_posterior",
+          "motivo",
+          "fecha_utc"
+        ],
+        "title": "MovimientoSalida",
+        "description": "Movimiento de inventario registrado en el historial."
+      },
+      "ProductoActualizar": {
+        "properties": {
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 2,
+                "pattern": "^[A-Za-z0-9._-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku",
+            "description": "Nuevo código SKU único.",
+            "examples": [
+              "HER-MAR-016"
+            ]
+          },
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 140,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre",
+            "description": "Nuevo nombre del artículo.",
+            "examples": [
+              "Martillo de uña curva 16 oz reforzado"
+            ]
+          },
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion",
+            "description": "Nueva descripción."
+          },
+          "categoria_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categoria Id",
+            "description": "Nueva categoría.",
+            "examples": [
+              1
+            ]
+          },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id",
+            "description": "Nuevo proveedor principal.",
+            "examples": [
+              2
+            ]
+          },
+          "precio_centavos": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precio Centavos",
+            "description": "Nuevo precio unitario en centavos enteros.",
+            "examples": [
+              19900
+            ]
+          },
+          "stock_minimo": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stock Minimo",
+            "description": "Nuevo stock mínimo.",
+            "examples": [
+              10
+            ]
+          },
+          "activo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activo",
+            "description": "Activa o desactiva el producto en el catálogo.",
+            "examples": [
+              true
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProductoActualizar",
+        "description": "Datos editables de un producto. El stock solo cambia mediante movimientos."
+      },
+      "ProductoBajoMinimo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "examples": [
+              12
+            ]
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku",
+            "examples": [
+              "PLO-CIN-001"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre",
+            "examples": [
+              "Cinta teflón 1/2 pulgada x 12 m"
+            ]
+          },
+          "categoria_nombre": {
+            "type": "string",
+            "title": "Categoria Nombre",
+            "examples": [
+              "Plomería"
+            ]
+          },
+          "proveedor_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Nombre",
+            "examples": [
+              "Distribuidora Ferretera del Sureste"
+            ]
+          },
+          "stock": {
+            "type": "integer",
+            "title": "Stock",
+            "examples": [
+              4
+            ]
+          },
+          "stock_minimo": {
+            "type": "integer",
+            "title": "Stock Minimo",
+            "examples": [
+              15
+            ]
+          },
+          "faltante": {
+            "type": "integer",
+            "title": "Faltante",
+            "description": "Unidades necesarias para alcanzar el stock mínimo.",
+            "examples": [
+              11
+            ]
+          },
+          "precio_centavos": {
+            "type": "integer",
+            "title": "Precio Centavos",
+            "examples": [
+              1850
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sku",
+          "nombre",
+          "categoria_nombre",
+          "proveedor_nombre",
+          "stock",
+          "stock_minimo",
+          "faltante",
+          "precio_centavos"
+        ],
+        "title": "ProductoBajoMinimo",
+        "description": "Producto activo con existencias por debajo de su mínimo configurado."
+      },
+      "ProductoCrear": {
+        "properties": {
+          "sku": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 2,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "title": "Sku",
+            "description": "Código SKU único del producto.",
+            "examples": [
+              "HER-MAR-016"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 140,
+            "minLength": 2,
+            "title": "Nombre",
+            "description": "Nombre descriptivo del artículo.",
+            "examples": [
+              "Martillo de uña curva 16 oz mango fibra"
+            ]
+          },
+          "descripcion": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Descripcion",
+            "description": "Especificaciones técnicas o presentación.",
+            "default": "",
+            "examples": [
+              "Cabeza de acero forjado con mango ergonómico antiderrapante."
+            ]
+          },
+          "categoria_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Categoria Id",
+            "description": "Identificador de la categoría existente.",
+            "examples": [
+              1
+            ]
+          },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id",
+            "description": "Identificador opcional del proveedor principal.",
+            "examples": [
+              1
+            ]
+          },
+          "precio_centavos": {
+            "type": "integer",
+            "maximum": 100000000.0,
+            "minimum": 0.0,
+            "title": "Precio Centavos",
+            "description": "Precio unitario en centavos enteros (ej. 18550 = $185.50).",
+            "examples": [
+              18550
+            ]
+          },
+          "stock_minimo": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Stock Minimo",
+            "description": "Umbral mínimo de existencias para alertas de reposición.",
+            "default": 0,
+            "examples": [
+              8
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sku",
+          "nombre",
+          "categoria_id",
+          "precio_centavos"
+        ],
+        "title": "ProductoCrear",
+        "description": "Datos para dar de alta un producto. El stock inicia siempre en 0."
+      },
+      "ProductoSalida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Identificador único del producto.",
+            "examples": [
+              1
+            ]
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku",
+            "description": "Código SKU.",
+            "examples": [
+              "HER-MAR-016"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre",
+            "description": "Nombre del producto.",
+            "examples": [
+              "Martillo de uña curva 16 oz mango fibra"
+            ]
+          },
+          "descripcion": {
+            "type": "string",
+            "title": "Descripcion",
+            "description": "Descripción técnica."
+          },
+          "categoria_id": {
+            "type": "integer",
+            "title": "Categoria Id",
+            "description": "ID de la categoría.",
+            "examples": [
+              1
+            ]
+          },
+          "categoria_nombre": {
+            "type": "string",
+            "title": "Categoria Nombre",
+            "description": "Nombre de la categoría.",
+            "examples": [
+              "Herramientas manuales"
+            ]
+          },
+          "proveedor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Id",
+            "description": "ID del proveedor.",
+            "examples": [
+              1
+            ]
+          },
+          "proveedor_nombre": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proveedor Nombre",
+            "description": "Nombre del proveedor.",
+            "examples": [
+              "Distribuidora Ferretera del Sureste"
+            ]
+          },
+          "precio_centavos": {
+            "type": "integer",
+            "title": "Precio Centavos",
+            "description": "Precio unitario en centavos enteros.",
+            "examples": [
+              18550
+            ]
+          },
+          "stock": {
+            "type": "integer",
+            "title": "Stock",
+            "description": "Existencia actual en unidades.",
+            "examples": [
+              14
+            ]
+          },
+          "stock_minimo": {
+            "type": "integer",
+            "title": "Stock Minimo",
+            "description": "Mínimo deseado en unidades.",
+            "examples": [
+              8
+            ]
+          },
+          "activo": {
+            "type": "boolean",
+            "title": "Activo",
+            "description": "Indica si el producto está activo.",
+            "examples": [
+              true
+            ]
+          },
+          "creado_en": {
+            "type": "string",
+            "title": "Creado En",
+            "description": "Fecha de alta en UTC.",
+            "examples": [
+              "2026-03-01T12:00:00Z"
+            ]
+          },
+          "actualizado_en": {
+            "type": "string",
+            "title": "Actualizado En",
+            "description": "Última actualización en UTC.",
+            "examples": [
+              "2026-03-10T18:15:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sku",
+          "nombre",
+          "descripcion",
+          "categoria_id",
+          "categoria_nombre",
+          "proveedor_id",
+          "proveedor_nombre",
+          "precio_centavos",
+          "stock",
+          "stock_minimo",
+          "activo",
+          "creado_en",
+          "actualizado_en"
+        ],
+        "title": "ProductoSalida",
+        "description": "Producto del catálogo con información de categoría y existencias."
+      },
+      "ProveedorEntrada": {
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Nombre",
+            "description": "Razón social o nombre comercial único del proveedor.",
+            "examples": [
+              "Distribuidora Ferretera del Sureste"
+            ]
+          },
+          "contacto": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Contacto",
+            "description": "Persona o área de atención.",
+            "default": "",
+            "examples": [
+              "Departamento de Pedidos Mayoreo"
+            ]
+          },
+          "telefono": {
+            "type": "string",
+            "maxLength": 30,
+            "title": "Telefono",
+            "description": "Teléfono ficticio o de referencia comercial.",
+            "default": "",
+            "examples": [
+              "800-555-0140"
+            ]
+          },
+          "notas": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Notas",
+            "description": "Condiciones de entrega o notas comerciales.",
+            "default": "",
+            "examples": [
+              "Entregas los martes y viernes; pedido mínimo sin recargo."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "nombre"
+        ],
+        "title": "ProveedorEntrada",
+        "description": "Datos para crear o actualizar un proveedor."
+      },
+      "ProveedorSalida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Identificador del proveedor.",
+            "examples": [
+              1
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre",
+            "description": "Nombre del proveedor.",
+            "examples": [
+              "Aceros y Tornillos Industriales S.A."
+            ]
+          },
+          "contacto": {
+            "type": "string",
+            "title": "Contacto",
+            "description": "Contacto principal.",
+            "examples": [
+              "Ventas Regionales"
+            ]
+          },
+          "telefono": {
+            "type": "string",
+            "title": "Telefono",
+            "description": "Teléfono de referencia.",
+            "examples": [
+              "800-555-0192"
+            ]
+          },
+          "notas": {
+            "type": "string",
+            "title": "Notas",
+            "description": "Notas operativas.",
+            "examples": [
+              "Crédito a 15 días."
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nombre",
+          "contacto",
+          "telefono",
+          "notas"
+        ],
+        "title": "ProveedorSalida",
+        "description": "Proveedor registrado en el sistema."
+      },
+      "ReporteBajoMinimo": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "examples": [
+              5
+            ]
+          },
+          "productos": {
+            "items": {
+              "$ref": "#/components/schemas/ProductoBajoMinimo"
+            },
+            "type": "array",
+            "title": "Productos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "productos"
+        ],
+        "title": "ReporteBajoMinimo",
+        "description": "Listado de productos activos cuyo stock es menor que stock_minimo."
+      },
+      "ReporteValorInventario": {
+        "properties": {
+          "valor_total_centavos": {
+            "type": "integer",
+            "title": "Valor Total Centavos",
+            "description": "Valor total del inventario activo en centavos enteros.",
+            "examples": [
+              12450800
+            ]
+          },
+          "total_productos_activos": {
+            "type": "integer",
+            "title": "Total Productos Activos",
+            "examples": [
+              40
+            ]
+          },
+          "total_unidades": {
+            "type": "integer",
+            "title": "Total Unidades",
+            "examples": [
+              612
+            ]
+          },
+          "por_categoria": {
+            "items": {
+              "$ref": "#/components/schemas/ValorPorCategoria"
+            },
+            "type": "array",
+            "title": "Por Categoria"
+          }
+        },
+        "type": "object",
+        "required": [
+          "valor_total_centavos",
+          "total_productos_activos",
+          "total_unidades",
+          "por_categoria"
+        ],
+        "title": "ReporteValorInventario",
+        "description": "Valuación total del inventario activo y desglose por categoría."
+      },
+      "RespuestaBorradoProducto": {
+        "properties": {
+          "desactivado": {
+            "type": "boolean",
+            "title": "Desactivado",
+            "description": "True cuando el producto se desactivó para preservar su historial.",
+            "examples": [
+              true
+            ]
+          },
+          "mensaje": {
+            "type": "string",
+            "title": "Mensaje",
+            "description": "Explicación de la acción aplicada.",
+            "examples": [
+              "El producto tiene movimientos registrados y fue desactivado para conservar el historial."
+            ]
+          },
+          "producto": {
+            "$ref": "#/components/schemas/ProductoSalida"
+          }
+        },
+        "type": "object",
+        "required": [
+          "desactivado",
+          "mensaje",
+          "producto"
+        ],
+        "title": "RespuestaBorradoProducto",
+        "description": "Respuesta cuando un producto con historial se desactiva en lugar de eliminarse."
+      },
+      "RespuestaError": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/DetalleError"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "RespuestaError",
+        "description": "Formato uniforme para todos los errores de la API."
+      },
+      "RespuestaSalud": {
+        "properties": {
+          "estado": {
+            "type": "string",
+            "const": "ok",
+            "title": "Estado",
+            "description": "Estado general de la API.",
+            "examples": [
+              "ok"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Versión de la aplicación.",
+            "examples": [
+              "0.1.0"
+            ]
+          },
+          "base_datos": {
+            "type": "string",
+            "const": "ok",
+            "title": "Base Datos",
+            "description": "Estado de la conexión SQLite.",
+            "examples": [
+              "ok"
+            ]
+          },
+          "esquema_version": {
+            "type": "integer",
+            "title": "Esquema Version",
+            "description": "Versión del esquema SQLite (PRAGMA user_version).",
+            "examples": [
+              1
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado",
+          "version",
+          "base_datos",
+          "esquema_version"
+        ],
+        "title": "RespuestaSalud",
+        "description": "Estado operativo del servicio y de la base de datos."
+      },
+      "RespuestaToken": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token",
+            "description": "Token JWT firmado con HS256.",
+            "examples": [
+              "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+            ]
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer",
+            "title": "Token Type",
+            "description": "Tipo de token según OAuth2.",
+            "default": "bearer",
+            "examples": [
+              "bearer"
+            ]
+          },
+          "expira_en_segundos": {
+            "type": "integer",
+            "title": "Expira En Segundos",
+            "description": "Vigencia del token en segundos (30 minutos).",
+            "examples": [
+              1800
+            ]
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "encargado",
+              "lectura"
+            ],
+            "title": "Rol",
+            "description": "Rol asignado al usuario.",
+            "examples": [
+              "encargado"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "expira_en_segundos",
+          "rol"
+        ],
+        "title": "RespuestaToken",
+        "description": "Token JWT emitido tras autenticar con éxito."
+      },
+      "UsuarioActualizar": {
+        "properties": {
+          "nombre": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nombre",
+            "description": "Nuevo nombre visible.",
+            "examples": [
+              "Carlos Méndez Ruiz"
+            ]
+          },
+          "rol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "encargado",
+                  "lectura"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rol",
+            "description": "Nuevo rol asignado.",
+            "examples": [
+              "lectura"
+            ]
+          },
+          "contrasena": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contrasena",
+            "description": "Nueva contraseña (mínimo 8 caracteres).",
+            "examples": [
+              "NuevaClave2026!"
+            ]
+          },
+          "activo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activo",
+            "description": "Habilita o deshabilita el acceso del usuario.",
+            "examples": [
+              true
+            ]
+          }
+        },
+        "type": "object",
+        "title": "UsuarioActualizar",
+        "description": "Campos editables de un usuario existente."
+      },
+      "UsuarioCrear": {
+        "properties": {
+          "usuario": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 3,
+            "pattern": "^[a-zA-Z0-9._-]+$",
+            "title": "Usuario",
+            "description": "Nombre de usuario único (letras, números, '.', '_' o '-').",
+            "examples": [
+              "carlos.ventas"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "title": "Nombre",
+            "description": "Nombre visible del usuario.",
+            "examples": [
+              "Carlos Méndez"
+            ]
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "encargado",
+              "lectura"
+            ],
+            "title": "Rol",
+            "description": "Rol del usuario: admin, encargado o lectura.",
+            "examples": [
+              "encargado"
+            ]
+          },
+          "contrasena": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Contrasena",
+            "description": "Contraseña en texto claro (mínimo 8 caracteres). Se almacena con scrypt.",
+            "examples": [
+              "ClaveSegura2026!"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "usuario",
+          "nombre",
+          "rol",
+          "contrasena"
+        ],
+        "title": "UsuarioCrear",
+        "description": "Datos para registrar un nuevo usuario."
+      },
+      "UsuarioSalida": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "description": "Identificador único del usuario.",
+            "examples": [
+              1
+            ]
+          },
+          "usuario": {
+            "type": "string",
+            "title": "Usuario",
+            "description": "Nombre de inicio de sesión.",
+            "examples": [
+              "admin"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "title": "Nombre",
+            "description": "Nombre completo.",
+            "examples": [
+              "Administración General"
+            ]
+          },
+          "rol": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "encargado",
+              "lectura"
+            ],
+            "title": "Rol",
+            "description": "Rol de permisos.",
+            "examples": [
+              "admin"
+            ]
+          },
+          "activo": {
+            "type": "boolean",
+            "title": "Activo",
+            "description": "Indica si la cuenta está activa.",
+            "examples": [
+              true
+            ]
+          },
+          "creado_en": {
+            "type": "string",
+            "title": "Creado En",
+            "description": "Fecha de creación en UTC (ISO-8601).",
+            "examples": [
+              "2026-03-01T12:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "usuario",
+          "nombre",
+          "rol",
+          "activo",
+          "creado_en"
+        ],
+        "title": "UsuarioSalida",
+        "description": "Representación pública de un usuario (nunca incluye contraseña)."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ValorPorCategoria": {
+        "properties": {
+          "categoria_id": {
+            "type": "integer",
+            "title": "Categoria Id",
+            "examples": [
+              1
+            ]
+          },
+          "categoria_nombre": {
+            "type": "string",
+            "title": "Categoria Nombre",
+            "examples": [
+              "Herramientas manuales"
+            ]
+          },
+          "total_productos": {
+            "type": "integer",
+            "title": "Total Productos",
+            "description": "Cantidad de productos activos.",
+            "examples": [
+              8
+            ]
+          },
+          "total_unidades": {
+            "type": "integer",
+            "title": "Total Unidades",
+            "description": "Suma de existencias.",
+            "examples": [
+              95
+            ]
+          },
+          "valor_centavos": {
+            "type": "integer",
+            "title": "Valor Centavos",
+            "description": "Valor total en centavos enteros (stock * precio_centavos).",
+            "examples": [
+              1540200
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "categoria_id",
+          "categoria_nombre",
+          "total_productos",
+          "total_unidades",
+          "valor_centavos"
+        ],
+        "title": "ValorPorCategoria",
+        "description": "Resumen de valuación de inventario por categoría."
+      }
+    },
+    "securitySchemes": {
+      "OAuth2PasswordBearer": {
+        "type": "oauth2",
+        "description": "Token JWT Bearer obtenido en POST /auth/token.",
+        "flows": {
+          "password": {
+            "scopes": {},
+            "tokenUrl": "/auth/token"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Salud",
+      "description": "Comprobación de disponibilidad del servicio y de la base de datos SQLite."
+    },
+    {
+      "name": "Autenticación",
+      "description": "Emisión de tokens JWT HS256 (OAuth2 Password) y consulta del perfil activo."
+    },
+    {
+      "name": "Usuarios",
+      "description": "Administración de cuentas y roles (`admin`, `encargado`, `lectura`). Exclusivo para `admin`."
+    },
+    {
+      "name": "Categorías",
+      "description": "Clasificación de artículos de ferretería (escritura exclusiva para `admin`)."
+    },
+    {
+      "name": "Proveedores",
+      "description": "Catálogo de proveedores comerciales."
+    },
+    {
+      "name": "Productos",
+      "description": "Gestión de productos con precios en centavos enteros, búsqueda, filtros, paginación y borrado lógico si existe historial de movimientos."
+    },
+    {
+      "name": "Movimientos",
+      "description": "Entradas, salidas y ajustes atómicos de stock. Es el único mecanismo que altera las existencias y garantiza que el stock nunca sea negativo."
+    },
+    {
+      "name": "Reportes",
+      "description": "Valuación del inventario activo y alertas de productos por debajo del mínimo."
+    }
+  ]
+}

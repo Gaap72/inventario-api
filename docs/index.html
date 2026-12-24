@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es" data-tema="claro">
+<head>
+  <meta charset="UTF-8">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%93%A6%3C/text%3E%3C/svg%3E">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Documentación interactiva y arquitectura de inventario-api: API REST profesional con FastAPI, sqlite3 sin ORM, JWT HS256 y control de roles.">
+  <title>Inventario API — Documentación y Arquitectura</title>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <a class="saltar-contenido" href="#contenido" data-i18n="skip">Saltar al contenido principal</a>
+
+  <header class="barra-superior">
+    <div class="contenedor barra-interna">
+      <a class="marca" href="#inicio" aria-label="Inventario API">
+        <span class="marca-icono" aria-hidden="true">INV</span>
+        <span class="marca-texto">
+          <strong>inventario-api</strong>
+          <small>v0.1.0</small>
+        </span>
+      </a>
+
+      <nav class="navegacion" aria-label="Secciones principales">
+        <a href="#arquitectura" data-i18n="nav_arch">Arquitectura</a>
+        <a href="#modelo-datos" data-i18n="nav_er">Modelo ER</a>
+        <a href="#roles" data-i18n="nav_roles">Roles</a>
+        <a href="#endpoints" data-i18n="nav_endpoints">Endpoints</a>
+        <a href="#ejemplos" data-i18n="nav_examples">Ejemplos curl</a>
+      </nav>
+
+      <div class="controles">
+        <button id="btn-idioma" type="button" class="btn-control" aria-label="Cambiar idioma">EN</button>
+        <button id="btn-tema" type="button" class="btn-control" aria-label="Cambiar tema claro u oscuro">☾</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenido">
+    <section id="inicio" class="hero">
+      <div class="contenedor hero-grid">
+        <div>
+          <p class="etiqueta-hero" data-i18n="hero_badge">FastAPI · sqlite3 sin ORM · PyJWT · Python 3.11+</p>
+          <h1 data-i18n="hero_title">API REST profesional para inventario de ferretería</h1>
+          <p class="hero-desc" data-i18n="hero_desc">
+            Backend completo con base de datos relacional SQLite, autenticación JWT HS256,
+            contraseñas con scrypt, control de roles, precios exactos en centavos enteros y
+            movimientos de stock atómicos que impiden existencias negativas.
+          </p>
+          <div class="hero-acciones">
+            <a class="btn-primario" href="#endpoints" data-i18n="hero_cta_endpoints">Explorar endpoints</a>
+            <a class="btn-secundario" href="https://github.com/Gaap72/inventario-api" target="_blank" rel="noopener noreferrer" data-i18n="hero_cta_repo">Ver repositorio en GitHub</a>
+            <a class="btn-secundario" href="openapi.json" target="_blank" rel="noopener noreferrer">openapi.json</a>
+          </div>
+        </div>
+
+        <aside class="panel-metricas" aria-label="Resumen técnico">
+          <div class="metrica">
+            <span class="metrica-valor" id="metrica-endpoints">—</span>
+            <span class="metrica-etiqueta" data-i18n="metric_endpoints">Operaciones REST</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-valor">5</span>
+            <span class="metrica-etiqueta" data-i18n="metric_tables">Tablas SQLite + FK</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-valor">3</span>
+            <span class="metrica-etiqueta" data-i18n="metric_roles">Roles RBAC</span>
+          </div>
+          <div class="metrica">
+            <span class="metrica-valor">0</span>
+            <span class="metrica-etiqueta" data-i18n="metric_deps">Dependencias ORM</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="arquitectura" class="seccion">
+      <div class="contenedor">
+        <h2 data-i18n="arch_title">Decisiones de ingeniería</h2>
+        <p class="subtitulo" data-i18n="arch_sub">
+          Diseñada como backend mantenible y verificable, priorizando integridad de datos y simplicidad operativa.
+        </p>
+
+        <div class="tarjetas-grid">
+          <article class="tarjeta">
+            <h3 data-i18n="card_sqlite_title">sqlite3 estándar sin ORM</h3>
+            <p data-i18n="card_sqlite_body">
+              Consultas SQL explícitas y parametrizadas, claves foráneas activas (PRAGMA foreign_keys=ON),
+              modo WAL y migraciones versionadas mediante PRAGMA user_version.
+            </p>
+          </article>
+          <article class="tarjeta">
+            <h3 data-i18n="card_stock_title">Stock solo por movimientos</h3>
+            <p data-i18n="card_stock_body">
+              Las existencias inician en 0 y únicamente cambian con POST /movimientos dentro de una
+              transacción BEGIN IMMEDIATE. Cualquier salida que deje stock negativo responde 409.
+            </p>
+          </article>
+          <article class="tarjeta">
+            <h3 data-i18n="card_cents_title">Precios en centavos enteros</h3>
+            <p data-i18n="card_cents_body">
+              Todos los importes y reportes se almacenan y calculan como enteros (ej. 18550 = $185.50),
+              eliminando errores de redondeo de punto flotante.
+            </p>
+          </article>
+          <article class="tarjeta">
+            <h3 data-i18n="card_sec_title">Seguridad y errores uniformes</h3>
+            <p data-i18n="card_sec_body">
+              Contraseñas con hashlib.scrypt y sal aleatoria comparadas en tiempo constante, JWT HS256
+              de 30 min, límite de intentos fallidos (429) y formato uniforme {"error": {"codigo", "mensaje"}}.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="modelo-datos" class="seccion seccion-alterna">
+      <div class="contenedor">
+        <h2 data-i18n="er_title">Modelo de datos (Entidad-Relación)</h2>
+        <p class="subtitulo" data-i18n="er_sub">
+          Claves foráneas restringidas (ON DELETE RESTRICT) y borrado lógico automático en productos con historial.
+        </p>
+
+        <div class="contenedor-svg" role="img" aria-label="Diagrama entidad-relación de categorias, proveedores, productos, movimientos y usuarios">
+          <svg viewBox="0 0 960 450" class="diagrama-er" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" class="er-linea-flecha" />
+              </marker>
+            </defs>
+
+            <!-- Relaciones -->
+            <path d="M 245 85 L 330 85 L 330 145 L 355 145" class="er-linea" marker-end="url(#flecha)" />
+            <text x="278" y="75" class="er-cardinalidad">1 : N</text>
+
+            <path d="M 245 315 L 330 315 L 330 205 L 355 205" class="er-linea" marker-end="url(#flecha)" />
+            <text x="270" y="305" class="er-cardinalidad">0..1 : N</text>
+
+            <path d="M 605 160 L 685 160" class="er-linea" marker-end="url(#flecha)" />
+            <text x="630" y="148" class="er-cardinalidad">1 : N</text>
+
+            <path d="M 815 320 L 815 275" class="er-linea" marker-end="url(#flecha)" />
+            <text x="826" y="302" class="er-cardinalidad">1 : N</text>
+
+            <!-- Tabla categorias -->
+            <g transform="translate(20, 30)">
+              <rect width="225" height="120" rx="8" class="er-tabla" />
+              <rect width="225" height="34" rx="8" class="er-cabecera" />
+              <text x="14" y="22" class="er-titulo">categorias</text>
+              <text x="14" y="56" class="er-campo"><tspan class="er-pk">PK</tspan> id INTEGER</text>
+              <text x="14" y="78" class="er-campo">nombre TEXT UNIQUE</text>
+              <text x="14" y="100" class="er-campo">descripcion TEXT</text>
+            </g>
+
+            <!-- Tabla proveedores -->
+            <g transform="translate(20, 235)">
+              <rect width="225" height="155" rx="8" class="er-tabla" />
+              <rect width="225" height="34" rx="8" class="er-cabecera" />
+              <text x="14" y="22" class="er-titulo">proveedores</text>
+              <text x="14" y="56" class="er-campo"><tspan class="er-pk">PK</tspan> id INTEGER</text>
+              <text x="14" y="78" class="er-campo">nombre TEXT UNIQUE</text>
+              <text x="14" y="100" class="er-campo">contacto TEXT</text>
+              <text x="14" y="122" class="er-campo">telefono TEXT</text>
+              <text x="14" y="144" class="er-campo">notas TEXT</text>
+            </g>
+
+            <!-- Tabla productos -->
+            <g transform="translate(355, 50)">
+              <rect width="250" height="310" rx="8" class="er-tabla" />
+              <rect width="250" height="34" rx="8" class="er-cabecera" />
+              <text x="14" y="22" class="er-titulo">productos</text>
+              <text x="14" y="56" class="er-campo"><tspan class="er-pk">PK</tspan> id INTEGER</text>
+              <text x="14" y="78" class="er-campo">sku TEXT UNIQUE</text>
+              <text x="14" y="100" class="er-campo">nombre TEXT NOT NULL</text>
+              <text x="14" y="122" class="er-campo">descripcion TEXT</text>
+              <text x="14" y="144" class="er-campo"><tspan class="er-fk">FK</tspan> categoria_id → categorias</text>
+              <text x="14" y="166" class="er-campo"><tspan class="er-fk">FK</tspan> proveedor_id → proveedores</text>
+              <text x="14" y="188" class="er-campo">precio_centavos INT (&gt;= 0)</text>
+              <text x="14" y="210" class="er-campo">stock INT (&gt;= 0)</text>
+              <text x="14" y="232" class="er-campo">stock_minimo INT (&gt;= 0)</text>
+              <text x="14" y="254" class="er-campo">activo INT (0 | 1)</text>
+              <text x="14" y="276" class="er-campo">creado_en TEXT (UTC)</text>
+              <text x="14" y="298" class="er-campo">actualizado_en TEXT (UTC)</text>
+            </g>
+
+            <!-- Tabla movimientos -->
+            <g transform="translate(685, 30)">
+              <rect width="255" height="245" rx="8" class="er-tabla" />
+              <rect width="255" height="34" rx="8" class="er-cabecera" />
+              <text x="14" y="22" class="er-titulo">movimientos</text>
+              <text x="14" y="56" class="er-campo"><tspan class="er-pk">PK</tspan> id INTEGER</text>
+              <text x="14" y="78" class="er-campo"><tspan class="er-fk">FK</tspan> producto_id → productos</text>
+              <text x="14" y="100" class="er-campo"><tspan class="er-fk">FK</tspan> usuario_id → usuarios</text>
+              <text x="14" y="122" class="er-campo">tipo (entrada|salida|ajuste)</text>
+              <text x="14" y="144" class="er-campo">cantidad INT (!= 0)</text>
+              <text x="14" y="166" class="er-campo">stock_anterior INT (&gt;= 0)</text>
+              <text x="14" y="188" class="er-campo">stock_posterior INT (&gt;= 0)</text>
+              <text x="14" y="210" class="er-campo">motivo TEXT NOT NULL</text>
+              <text x="14" y="232" class="er-campo">fecha_utc TEXT (ISO-8601)</text>
+            </g>
+
+            <!-- Tabla usuarios -->
+            <g transform="translate(685, 320)">
+              <rect width="255" height="118" rx="8" class="er-tabla" />
+              <rect width="255" height="34" rx="8" class="er-cabecera" />
+              <text x="14" y="22" class="er-titulo">usuarios</text>
+              <text x="14" y="56" class="er-campo"><tspan class="er-pk">PK</tspan> id INTEGER · usuario UNIQUE</text>
+              <text x="14" y="78" class="er-campo">rol (admin|encargado|lectura)</text>
+              <text x="14" y="100" class="er-campo">hash_contrasena (scrypt) · activo</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <section id="roles" class="seccion">
+      <div class="contenedor">
+        <h2 data-i18n="roles_title">Control de acceso por roles (RBAC)</h2>
+        <p class="subtitulo" data-i18n="roles_sub">
+          Todas las rutas protegidas validan el token JWT (401 si falta, caducó o fue manipulado) y verifican el rol (403 si es insuficiente).
+        </p>
+
+        <div class="tabla-envoltorio">
+          <table class="tabla-roles">
+            <thead>
+              <tr>
+                <th data-i18n="col_resource">Recurso / Operación</th>
+                <th><code>admin</code></th>
+                <th><code>encargado</code></th>
+                <th><code>lectura</code></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-i18n="row_health">Salud y login (<code>/salud</code>, <code>/auth/token</code>)</td>
+                <td data-i18n="perm_public">Público</td>
+                <td data-i18n="perm_public">Público</td>
+                <td data-i18n="perm_public">Público</td>
+              </tr>
+              <tr>
+                <td data-i18n="row_get">Consultas GET (productos, categorías, proveedores, movimientos, reportes)</td>
+                <td class="si" data-i18n="perm_yes">Permitido</td>
+                <td class="si" data-i18n="perm_yes">Permitido</td>
+                <td class="si" data-i18n="perm_yes">Permitido</td>
+              </tr>
+              <tr>
+                <td data-i18n="row_write">Alta, edición y borrado de productos y proveedores</td>
+                <td class="si" data-i18n="perm_yes">Permitido</td>
+                <td class="si" data-i18n="perm_yes">Permitido</td>
+                <td class="no">403</td>
+              </tr>
+              <tr>
+                <td data-i18n="row_mov">Registro de movimientos (<code>POST /movimientos</code>)</td>
+                <td class="si" data-i18n="perm_yes">Permitido</td>
+                <td class="si" data-i18n="perm_yes">Permitido</td>
+                <td class="no">403</td>
+              </tr>
+              <tr>
+                <td data-i18n="row_cat_write">Alta, edición y borrado de categorías (<code>/categorias</code>)</td>
+                <td class="si" data-i18n="perm_yes">Permitido</td>
+                <td class="no">403</td>
+                <td class="no">403</td>
+              </tr>
+              <tr>
+                <td data-i18n="row_users">Gestión de usuarios (<code>/usuarios</code>)</td>
+                <td class="si" data-i18n="perm_yes">Permitido</td>
+                <td class="no">403</td>
+                <td class="no">403</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="nota-demo">
+          <strong data-i18n="demo_creds_title">Usuarios de demostración (SOLO PARA DEMO con <code>python -m inventario --demo</code>):</strong>
+          <ul>
+            <li><code>admin</code> / <code>DemoAdmin2026!</code></li>
+            <li><code>encargado</code> / <code>DemoEncargado2026!</code></li>
+            <li><code>lectura</code> / <code>DemoLectura2026!</code></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="endpoints" class="seccion seccion-alterna">
+      <div class="contenedor">
+        <h2 data-i18n="ep_title">Catálogo interactivo de endpoints</h2>
+        <p class="subtitulo" data-i18n="ep_sub">
+          Generado dinámicamente desde <code>docs/openapi.json</code> con JavaScript puro (sin librerías ni CDN). Haz clic en cualquier fila para inspeccionar parámetros y respuestas.
+        </p>
+
+        <div class="barra-filtros">
+          <div class="campo-busqueda">
+            <label for="filtro-texto" class="solo-lectores" data-i18n="ep_search_label">Filtrar endpoints</label>
+            <input id="filtro-texto" type="search" placeholder="Buscar por ruta, método o descripción..." data-i18n-placeholder="ep_search_ph">
+          </div>
+          <div class="campo-metodo">
+            <label for="filtro-metodo" class="solo-lectores" data-i18n="ep_method_label">Método HTTP</label>
+            <select id="filtro-metodo">
+              <option value="" data-i18n="ep_all_methods">Todos los métodos</option>
+              <option value="GET">GET</option>
+              <option value="POST">POST</option>
+              <option value="PUT">PUT</option>
+              <option value="PATCH">PATCH</option>
+              <option value="DELETE">DELETE</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="filtros-etiquetas" class="etiquetas-filtro" role="group" aria-label="Filtrar por recurso"></div>
+
+        <div id="estado-openapi" class="estado-openapi" aria-live="polite"></div>
+
+        <div class="tabla-envoltorio">
+          <table class="tabla-endpoints" id="tabla-endpoints">
+            <thead>
+              <tr>
+                <th data-i18n="ep_col_method">Método</th>
+                <th data-i18n="ep_col_path">Ruta</th>
+                <th data-i18n="ep_col_tag">Recurso</th>
+                <th data-i18n="ep_col_summary">Descripción</th>
+                <th data-i18n="ep_col_auth">Acceso</th>
+              </tr>
+            </thead>
+            <tbody id="cuerpo-endpoints"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="ejemplos" class="seccion">
+      <div class="contenedor">
+        <h2 data-i18n="ex_title">Ejemplos rápidos con curl</h2>
+        <p class="subtitulo" data-i18n="ex_sub">
+          Arranca la demo local con <code>python -m inventario --demo</code> y prueba el flujo completo desde tu terminal.
+        </p>
+
+        <div class="ejemplos-grid">
+          <article class="tarjeta-codigo">
+            <div class="codigo-cabecera">
+              <h3 data-i18n="ex_1_title">1. Obtener token JWT</h3>
+              <button type="button" class="btn-copiar" data-copiar="cmd-login" data-i18n="copy">Copiar</button>
+            </div>
+            <pre><code id="cmd-login">TOKEN=$(curl -s -X POST http://127.0.0.1:8000/auth/token \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "username=encargado&amp;password=DemoEncargado2026!" \
+  | python -c "import sys, json; print(json.load(sys.stdin)['access_token'])")</code></pre>
+          </article>
+
+          <article class="tarjeta-codigo">
+            <div class="codigo-cabecera">
+              <h3 data-i18n="ex_2_title">2. Listar productos bajo mínimo</h3>
+              <button type="button" class="btn-copiar" data-copiar="cmd-prod" data-i18n="copy">Copiar</button>
+            </div>
+            <pre><code id="cmd-prod">curl -s "http://127.0.0.1:8000/productos?bajo_minimo=true&amp;orden=-precio&amp;limite=10" \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+          </article>
+
+          <article class="tarjeta-codigo">
+            <div class="codigo-cabecera">
+              <h3 data-i18n="ex_3_title">3. Registrar movimiento atómico</h3>
+              <button type="button" class="btn-copiar" data-copiar="cmd-mov" data-i18n="copy">Copiar</button>
+            </div>
+            <pre><code id="cmd-mov">curl -s -X POST http://127.0.0.1:8000/movimientos \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"producto_id": 1, "tipo": "salida", "cantidad": 2, "motivo": "Venta mostrador #104"}'</code></pre>
+          </article>
+
+          <article class="tarjeta-codigo">
+            <div class="codigo-cabecera">
+              <h3 data-i18n="ex_4_title">4. Reporte de valor del inventario</h3>
+              <button type="button" class="btn-copiar" data-copiar="cmd-rep" data-i18n="copy">Copiar</button>
+            </div>
+            <pre><code id="cmd-rep">curl -s http://127.0.0.1:8000/reportes/valor-inventario \
+  -H "Authorization: Bearer $TOKEN"</code></pre>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor pie-interno">
+      <p>
+        <strong>inventario-api</strong> · MIT License ·
+        <a href="https://github.com/Gaap72/inventario-api" target="_blank" rel="noopener noreferrer">github.com/Gaap72/inventario-api</a>
+      </p>
+      <p data-i18n="footer_note">Página estática sin dependencias externas, generada a partir del esquema OpenAPI 3.</p>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
